@@ -1,28 +1,58 @@
-const accounts = Array.from({ length: 6 }, (_, index) => ({
-  id: index + 1,
-  name: "",
-  profile: `Profile ${index + 1}`,
-  channel: "",
-  clientId: "",
-  authorized: false,
-  status: "disconnected",
-  joined: false,
-  points: null,
-  pointsUpdatedAt: "",
-  monitorLinked: false,
-  lastDiagnosticPoints: undefined,
-  channelIcon: "",
-}));
+const minSlots = 8;
+const maxSlots = 12;
+const accounts = [];
+const slotSelect = document.querySelector("#accountSlots");
+function emptySlot(id) {
+  return {
+    id,
+    name: "",
+    profile: `Profile ${id}`,
+    channel: "",
+    clientId: "",
+    authorized: false,
+    status: "disconnected",
+    joined: false,
+    points: null,
+    pointsUpdatedAt: "",
+    monitorLinked: false,
+    lastDiagnosticPoints: undefined,
+    channelIcon: "",
+  };
+}
+
+function requiredSlots() {
+  return Math.max(minSlots, ...accounts.filter(account => account.name || account.joined).map(account => account.id));
+}
+
+function resizeAccounts(count) {
+  if (!Number.isInteger(count) || count < requiredSlots() || count > maxSlots) return;
+  while (accounts.length < count) accounts.push(emptySlot(accounts.length + 1));
+  while (accounts.length > count) {
+    const removed = accounts.pop();
+    accountMarkup.delete(removed.id);
+    accountList.children[removed.id - 1]?.remove();
+  }
+  appSettings.slotCount = count;
+}
+
+function includeSavedSlots(saved, field = "id") {
+  const count = saved.reduce((max, item) => {
+    const id = Number(item?.[field]);
+    return item?.name && Number.isInteger(id) && id <= maxSlots ? Math.max(id, max) : max;
+  }, accounts.length);
+  if (count > accounts.length) resizeAccounts(count);
+}
 
 const accountCacheKey = "twitch-channel-control.accounts.v1";
 const settingsKey = "twitch-channel-control.settings.v1";
 const channelProfileCacheKey = "twitch-channel-control.channel-profiles.v1";
 let channelProfiles = {};
-const appSettings = { trayMode: false, ircSlowMode: true, hardwareAcceleration: true };
+const appSettings = { slotCount: minSlots, trayMode: false, ircSlowMode: true, hardwareAcceleration: true };
 
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) || "{}");
+    if (Number.isInteger(saved.slotCount)) appSettings.slotCount = Math.max(minSlots, Math.min(maxSlots, saved.slotCount));
     if (typeof saved.trayMode === "boolean") appSettings.trayMode = saved.trayMode;
     if (typeof saved.ircSlowMode === "boolean") appSettings.ircSlowMode = saved.ircSlowMode;
     if (typeof saved.hardwareAcceleration === "boolean") appSettings.hardwareAcceleration = saved.hardwareAcceleration;
@@ -60,8 +90,9 @@ function loadAccounts() {
   try {
     const saved = JSON.parse(localStorage.getItem(accountCacheKey) || "[]");
     if (!Array.isArray(saved)) return;
+    includeSavedSlots(saved);
     saved.forEach((cached) => {
-      const account = accounts.find((item) => item.id === cached.id);
+      const account = accounts.find((item) => item.id === Number(cached?.id));
       if (!account || !cached.name) return;
       account.name = String(cached.name);
       account.profile = String(cached.profile || `Profile ${account.id}`);
@@ -100,6 +131,7 @@ async function hydrateAccountsFromDisk() {
   if (!diskAccounts.length) {
     if (window.desktopBridge.recoverAuthorizedAccounts) {
       const recovery = await window.desktopBridge.recoverAuthorizedAccounts();
+      includeSavedSlots(recovery.accounts || [], "accountId");
       recovery.accounts?.forEach((cached) => {
         const account = accounts.find((item) => item.id === Number(cached.accountId));
         if (!account || account.name || !cached.name) return;
@@ -131,6 +163,7 @@ async function hydrateAccountsFromDisk() {
     account.points = null;
     account.pointsUpdatedAt = "";
   });
+  includeSavedSlots(diskAccounts);
   diskAccounts.forEach((cached) => {
     const account = accounts.find((item) => item.id === Number(cached.id));
     if (!account) return;
@@ -219,13 +252,15 @@ function accountState(account) {
   return { label: "Connected", className: "connected" };
 }
 
+// Keep the same click targets between pointerdown and pointerup during background updates.
+const accountMarkup = new Map();
 function renderAccounts() {
-  accountList.innerHTML = accounts.map((account) => {
+  accounts.forEach((account, index) => {
     const state = accountState(account);
     const connected = account.status === "connected";
     const safeName = account.name ? escapeHtml(account.name) : "Empty slot";
     const safeChannel = account.channel ? `#${escapeHtml(account.channel)}` : "No channel selected";
-    return `
+    const markup = `
       <article class="account-row">
         <div class="account-top">
           <span class="account-number">${account.id}</span>
@@ -246,14 +281,26 @@ function renderAccounts() {
           <button class="button danger" data-action="part" data-id="${account.id}" ${account.joined ? "" : "disabled"}>Part</button>
         </div>
       </article>`;
-  }).join("");
+    if (accountMarkup.get(account.id) === markup) return;
+    const row = accountList.children[index];
+    if (row) row.outerHTML = markup;
+    else accountList.insertAdjacentHTML("beforeend", markup);
+    accountMarkup.set(account.id, markup);
+  });
   updateSummary();
   renderProfileStats();
   renderIrcDashboard();
 }
 
 function updateSummary() {
-  document.querySelector("#connectedCount").textContent = `${accounts.filter((account) => account.status === "connected").length} / 6`;
+  document.querySelector("#connectedCount").textContent = `${accounts.filter((account) => account.status === "connected").length} / ${accounts.length}`;
+  document.querySelector("#slotCount").textContent = `${accounts.length} slots`;
+  slotSelect.value = String(accounts.length);
+  const minimum = requiredSlots();
+  for (const option of slotSelect.options) option.disabled = Number(option.value) < minimum;
+  document.querySelector("#slotHint").textContent = minimum > minSlots
+    ? `Disconnect slot ${minimum} to reduce the count below ${minimum}.`
+    : "Choose 8 to 12 slots. Each has its own Chrome profile.";
   document.querySelector("#activeCount").textContent = accounts.filter((account) => account.joined).length;
 }
 
@@ -370,6 +417,18 @@ function setLastAction(text) {
   document.querySelector("#lastAction").textContent = text;
 }
 
+function updateMonitorStats(account) {
+  const card = profileStatsGrid.querySelector(`[data-slot="${account.id}"]`);
+  if (!card) return;
+  card.querySelector(".points-value").textContent = account.points === null ? "Waiting for monitor" : account.points.toLocaleString();
+  card.querySelector(".points-time").textContent = account.pointsUpdatedAt
+    ? `Updated ${new Date(account.pointsUpdatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : "Extension not linked";
+  const monitor = card.querySelector('[data-action="monitor-points"]');
+  const label = account.monitorLinked ? "Open monitor" : "Set up monitor";
+  if (monitor.textContent !== label) monitor.textContent = label;
+}
+
 function renderProfileStats() {
   const activeAccounts = accounts.filter((account) => account.status === "connected");
   if (!activeAccounts.length) {
@@ -378,9 +437,7 @@ function renderProfileStats() {
   }
   profileStatsGrid.innerHTML = activeAccounts.map((account) => {
     const status = account.joined ? "Joined" : "Connected, not joined";
-    const points = account.points === null ? "Waiting for monitor" : account.points.toLocaleString();
-    const pointsTime = account.pointsUpdatedAt ? `Updated ${new Date(account.pointsUpdatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Extension not linked";
-    return `<article class="profile-stat-card">
+    return `<article class="profile-stat-card" data-slot="${account.id}">
       <div class="profile-stat-heading">
         ${account.channelIcon ? `<img class="channel-icon" src="${escapeHtml(account.channelIcon)}" alt="" />` : `<span class="channel-icon channel-icon-placeholder"></span>`}
         <span class="account-number">${account.id}</span>
@@ -390,15 +447,16 @@ function renderProfileStats() {
       <dl class="profile-stat-list">
         <div><dt>Channel</dt><dd>${account.channel ? `#${escapeHtml(account.channel)}` : "None"}</dd></div>
         <div><dt>Authorization</dt><dd>${account.authorized ? "Stored" : "Not authorized"}</dd></div>
-        <div><dt>Channel points</dt><dd>${points}</dd></div>
+        <div><dt>Channel points</dt><dd class="points-value"></dd></div>
       </dl>
       <div class="profile-stat-actions">
-        <small class="points-time">${pointsTime}</small>
-        <button class="button secondary" data-action="monitor-points" data-id="${account.id}" type="button" ${account.channel ? "" : "disabled"}>${account.monitorLinked ? "Open monitor" : "Set up monitor"}</button>
+        <small class="points-time"></small>
+        <button class="button secondary" data-action="monitor-points" data-id="${account.id}" type="button" ${account.channel ? "" : "disabled"}></button>
         <button class="button secondary" data-action="open-profile-stat" data-id="${account.id}" type="button" ${account.channel ? "" : "disabled"}>Open channel</button>
       </div>
     </article>`;
   }).join("");
+  activeAccounts.forEach(updateMonitorStats);
 }
 
 function selectSection(sectionId) {
@@ -452,6 +510,7 @@ async function connectAccount() {
 function disconnectAccount(id) {
   const account = accounts.find((item) => item.id === id);
   if (account.joined) {
+    window.desktopBridge?.partIrc(id);
     account.joined = false;
     addDiagnostic("info", `${account.name} parted ${account.channel ? `#${account.channel}` : "the active channel"} before disconnecting.`);
   }
@@ -728,14 +787,16 @@ if (window.desktopBridge?.onIrcEvent) {
 if (window.desktopBridge?.onPointsUpdate) {
   window.desktopBridge.onPointsUpdate(({ accountId, channel, points, observedAt }) => {
     const account = accounts.find((item) => item.id === accountId);
-    if (!account) return;
+    if (!account || account.status !== "connected") return;
+    const channelChanged = Boolean(channel && channel !== account.channel);
+    const firstLink = !account.monitorLinked;
     account.points = points;
     account.pointsUpdatedAt = observedAt;
     account.monitorLinked = true;
     if (channel) account.channel = channel;
-    saveAccounts();
-    renderAccounts();
-    renderProfileStats();
+    if (channelChanged || firstLink) saveAccounts();
+    if (channelChanged) renderAccounts();
+    else updateMonitorStats(account);
     if (account.lastDiagnosticPoints !== points) {
       account.lastDiagnosticPoints = points;
       addDiagnostic("success", `${account.name || `Account ${accountId}`}: monitor update received${points === null ? " but Twitch did not expose a points balance" : ` (${points.toLocaleString()} points)`}.`);
@@ -932,7 +993,14 @@ checkForUpdatesButton?.addEventListener("click", () => checkForUpdates(true));
 
 openArcadeWindowButton?.addEventListener("click", () => window.desktopBridge.openArcadeWindow());
 
+for (let count = minSlots; count <= maxSlots; count++) slotSelect.add(new Option(String(count), String(count)));
+slotSelect.addEventListener("change", () => {
+  resizeAccounts(Number(slotSelect.value));
+  saveSettings();
+  renderAccounts();
+});
 loadSettings();
+resizeAccounts(appSettings.slotCount);
 loadChannelProfiles();
 ircDashboardState.slowMode = appSettings.ircSlowMode;
 trayToggle.checked = appSettings.trayMode;

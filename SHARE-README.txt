@@ -2,11 +2,13 @@ TWITCH CHANNEL CONTROL
 ======================
 
 1. Extract the ZIP file.
-2. Run "Twitch Channel Control 0.1.0.exe".
-3. Use Authorize on each slot and enter the Client ID from your Twitch Developer App.
-4. Register this redirect URL in that Twitch Developer App:
+2. Run "Twitch Channel Control Portable.exe".
+3. Settings > Account slots lets you choose 8 to 12 slots.
+4. Register this redirect URL in your Twitch Developer App:
 
    http://localhost:47831/oauth/callback
+
+5. Connect each account and use Authorize with the Twitch app Client ID.
 
 The program stores account authorization securely on the local computer. The ZIP does
 not include the original developer's accounts, tokens, Chrome profiles, or dependencies.

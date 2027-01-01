@@ -1,7 +1,7 @@
 {
   "name": "twitch-channel-control",
-  "version": "0.1.4",
-  "description": "Six-slot Twitch account control panel",
+  "version": "0.1.5",
+  "description": "Twitch account control panel for up to twelve profiles",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -20,6 +20,8 @@
       "preload.js",
       "arcade.html",
       "arcade.js",
+      "arcade-doom-web/doom.html",
+      "arcade-doom-source/GPL.txt",
       "package.json",
       "assets/alt-icon.ico"
     ],

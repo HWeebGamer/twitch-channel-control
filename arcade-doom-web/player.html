@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+body { margin:0; background:black }
+canvas { display:block; width:100%; height:100vh; image-rendering:pixelated; outline:none }
+</style>
+<canvas id="canvas" width="320" height="200" tabindex="0"></canvas>
+<script>
+const report = type => parent.postMessage(type, "*");
+window.onerror = () => report("failed");
+window.onunhandledrejection = () => report("failed");
+window.addEventListener("message", event => {
+  if (event.source !== parent || window.Module) return;
+  const { path, bytes } = event.data;
+  window.Module = {
+    canvas: document.querySelector("canvas"),
+    preRun: [mod => mod.FS.writeFile("/" + path, new Uint8Array(bytes))],
+    postRun: [() => {
+      Module.canvas.focus();
+      report("playing");
+    }],
+    onAbort: () => report("failed"),
+    onExit: code => report(code ? "failed" : "quit")
+  };
+  const script = document.createElement("script");
+  script.textContent = new TextDecoder().decode(Uint8Array.fromBase64("ENGINE_BASE64"));
+  document.body.append(script);
+});
+report("ready");
+</script>

@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Channel Control Arcade</title><link rel="stylesheet" href="styles.css"></head>
-<body><main class="shell">
-<header class="topbar"><div><p class="eyebrow">PRIVATE ARCADE</p><h1>Arcade</h1></div><div class="system-state"><span class="state-dot"></span><span>Managed window</span></div></header>
-<div class="arcade-visibility-bar" aria-label="Arcade controls"><span class="eyebrow">PANELS</span><button class="button secondary arcade-visibility-button" data-arcade-toggle="snakePanel" type="button">Hide Snake</button><button class="button secondary arcade-visibility-button" data-arcade-toggle="flappyPanel" type="button">Hide Flappy Channel</button><button class="button secondary arcade-visibility-button" data-arcade-toggle="anonTwPanel" type="button">Hide AnonTW</button><label class="arcade-icon-toggle" for="arcadeIconTargets"><input id="arcadeIconTargets" type="checkbox"> Use channel icons</label></div>
+<body class="arcade-window"><main class="shell">
+<header class="topbar"><h1>Arcade</h1></header>
+<div class="arcade-visibility-bar" aria-label="Arcade controls"><span class="eyebrow">PANELS</span><button class="button secondary arcade-visibility-button" data-arcade-toggle="snakePanel" type="button">Hide Snake</button><button class="button secondary arcade-visibility-button" data-arcade-toggle="flappyPanel" type="button">Hide Flappy Channel</button><button class="button secondary arcade-visibility-button" data-arcade-toggle="anonTwPanel" type="button">Hide AnonTW</button><button class="button secondary arcade-visibility-button" data-arcade-toggle="doomPanel" type="button">Hide DOOM</button><label class="arcade-icon-toggle" for="arcadeIconTargets"><input id="arcadeIconTargets" type="checkbox"> Use channel icons</label></div>
 <section class="arcade-game-layout">
 <section class="snake-panel panel arcade-card" id="snakePanel"><div class="panel-heading"><div><p class="eyebrow">EMBEDDED GAME</p><h2>Snake</h2></div><div class="arcade-heading-actions"><div class="snake-score"><span>Score <strong id="snakeScore">0</strong></span><span>Best <strong id="snakeBest">0</strong></span></div></div></div>
 <div class="snake-options"><label for="snakeBoardSize">Playing field</label><select id="snakeBoardSize"><option value="10">10 × 10</option><option value="15" selected>15 × 15</option><option value="20">20 × 20</option></select><select class="channel-target-select" id="snakeTargetChannel" aria-label="Snake channel icon target"></select></div>
@@ -11,4 +11,17 @@
 <div class="snake-controls"><button class="button secondary" id="snakeRestartButton" type="button">Restart</button><div class="snake-pad" aria-label="Snake direction controls"><button class="icon-button" data-snake-direction="up" type="button" aria-label="Move up">&#9650;</button><button class="icon-button" data-snake-direction="left" type="button" aria-label="Move left">&#9664;</button><button class="icon-button" data-snake-direction="down" type="button" aria-label="Move down">&#9660;</button><button class="icon-button" data-snake-direction="right" type="button" aria-label="Move right">&#9654;</button></div></div></section>
 <section class="flappy-panel panel arcade-card" id="flappyPanel"><div class="panel-heading"><div><p class="eyebrow">EMBEDDED GAME</p><h2>Flappy Channel</h2></div><div class="arcade-heading-actions"><span class="snake-score">Best <strong id="flappyBest">0</strong></span></div></div><div class="flappy-stage"><canvas id="flappyCanvas" width="640" height="400" aria-label="Flappy Channel game board"></canvas><div class="snake-overlay" id="flappyOverlay"><strong id="flappyOverlayTitle">Ready?</strong><span id="flappyOverlayText">Press Space or click to flap.</span><button class="button primary" id="flappyStartButton" type="button">Start game</button></div></div><div class="snake-controls"><button class="button secondary" id="flappyRestartButton" type="button">Restart</button><span class="arcade-status">Channel icon bird target</span></div></section>
 <section class="arcade-panel panel arcade-card" id="anonTwPanel"><div class="panel-heading"><div><p class="eyebrow">NATIVE GAME SESSION</p><h2>AnonTW</h2></div></div><div class="arcade-content"><p>Select the folder containing the Emuera executable, then launch the game in its own native window.</p><div class="arcade-actions"><button class="button primary" id="downloadArcadeButton" type="button">Download AnonTW</button><button class="button secondary" id="selectArcadeFolderButton" type="button">Select game folder</button><button class="button secondary" id="launchArcadeButton" type="button" disabled>Launch game</button></div><p class="arcade-status" id="arcadeStatus">No game folder selected.</p></div></section>
+<section class="panel arcade-card doom-panel" id="doomPanel">
+  <div class="panel-heading">
+    <div><p class="eyebrow">SINGLE PLAYER</p><h2>DOOM</h2></div>
+    <div class="arcade-heading-actions">
+      <input id="doomWadInput" type="file" accept=".wad" hidden>
+      <button class="button primary" id="chooseWad" type="button">Choose WAD</button>
+      <button class="button secondary" id="doomReloadButton" type="button" disabled>Restart</button>
+      <button class="button secondary" id="doomStop" type="button" disabled>Stop</button>
+    </div>
+  </div>
+  <div class="doom-info"><span id="doomStatus" role="status">Select a local DOOM or DOOM II base WAD.</span><span>Session only &middot; Audio off</span></div>
+  <div id="doomStage"></div>
+</section>
 </section></main><script src="arcade.js"></script></body></html>

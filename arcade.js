@@ -57,7 +57,7 @@ function setDirection(value) { const vectors = { up: { x: 0, y: -1 }, down: { x:
 function tickSnake() { direction = nextDirection; const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y }; if (head.x < 0 || head.x >= cells || head.y < 0 || head.y >= cells || snake.some((part) => part.x === head.x && part.y === head.y)) { clearInterval(timer); running = false; const best = Number(localStorage.getItem(bestKey())) || 0; if (score > best) { localStorage.setItem(bestKey(), String(score)); updateBest(); } overlayTitle.textContent = "Game over"; overlayText.textContent = `Final score: ${score} on ${cells} × ${cells}`; startButton.textContent = "Play again"; overlay.hidden = false; return; } snake.unshift(head); if (head.x === food.x && head.y === food.y) { score += 1; scoreLabel.textContent = score; const best = Number(localStorage.getItem(bestKey())) || 0; if (score > best) { localStorage.setItem(bestKey(), String(score)); updateBest(); } placeFood(); } else snake.pop(); drawSnake(); }
 function startSnake() { if (running) return; if (!overlay.hidden && overlayTitle.textContent === "Game over") resetSnake(); running = true; overlay.hidden = true; clearInterval(timer); timer = setInterval(tickSnake, 125); }
 startButton.addEventListener("click", startSnake); restartButton.addEventListener("click", resetSnake); document.querySelectorAll("[data-snake-direction]").forEach((button) => button.addEventListener("click", () => setDirection(button.dataset.snakeDirection)));
-document.addEventListener("keydown", (event) => { const keys = { ArrowUp: "up", w: "up", ArrowDown: "down", s: "down", ArrowLeft: "left", a: "left", ArrowRight: "right", d: "right" }; if (keys[event.key]) { event.preventDefault(); setDirection(keys[event.key]); if (!running) startSnake(); } });
+document.addEventListener("keydown", (event) => { if (event.target.closest("input, select, button, summary") || document.querySelector("#snakePanel").hidden) return; const keys = { ArrowUp: "up", w: "up", ArrowDown: "down", s: "down", ArrowLeft: "left", a: "left", ArrowRight: "right", d: "right" }; if (keys[event.key]) { event.preventDefault(); setDirection(keys[event.key]); if (!running) startSnake(); } });
 boardSizeSelect.value = String(cells);
 function populateTargetSelect(select) { const profiles = JSON.parse(localStorage.getItem(channelProfileCacheKey) || "{}"); const current = localStorage.getItem(targetProfileKey) || ""; select.innerHTML = `<option value="">Cached channel target</option>${Object.entries(profiles).filter(([, profile]) => profile?.profileImageUrl).map(([channel, profile]) => `<option value="${channel}">${profile.displayName || channel}</option>`).join("")}`; select.value = current; }
 const flappyTargetSelect = document.createElement("select"); flappyTargetSelect.className = "channel-target-select"; flappyTargetSelect.setAttribute("aria-label", "Flappy Channel icon target"); flappyTargetSelect.id = "flappyTargetChannel"; document.querySelector("#flappyRestartButton").after(flappyTargetSelect);
@@ -89,7 +89,7 @@ function drawFlappy() { flappyContext.fillStyle = "#0b0b10"; flappyContext.fillR
 function endFlappy() { clearInterval(flappyTimer); flappyRunning = false; const best = Number(localStorage.getItem(flappyBestKey)) || 0; if (flappyScore > best) { localStorage.setItem(flappyBestKey, String(flappyScore)); flappyBest.textContent = flappyScore; } flappyOverlayTitle.textContent = "Game over"; flappyOverlayText.textContent = `Final score: ${flappyScore}`; flappyStart.textContent = "Play again"; flappyOverlay.hidden = false; }
 function tickFlappy() { flappyBird.velocity += 0.42; flappyBird.y += flappyBird.velocity; flappyPipes.forEach((pipe) => { pipe.x -= 3.2; if (!pipe.scored && pipe.x + 42 < flappyBird.x) { pipe.scored = true; flappyScore += 1; } }); if (!flappyPipes.length || flappyPipes[flappyPipes.length - 1].x < 360) addFlappyPipe(); const hitPipe = flappyPipes.some((pipe) => flappyBird.x + 14 > pipe.x && flappyBird.x - 14 < pipe.x + 42 && (flappyBird.y - 14 < pipe.top || flappyBird.y + 14 > pipe.top + pipe.gap)); if (flappyBird.y < 15 || flappyBird.y > flappyCanvas.height - 34 || hitPipe) { endFlappy(); return; } flappyPipes = flappyPipes.filter((pipe) => pipe.x > -60); drawFlappy(); }
 function flap() { if (!flappyRunning) { if (!flappyOverlay.hidden && flappyOverlayTitle.textContent === "Game over") resetFlappy(); flappyRunning = true; flappyOverlay.hidden = true; clearInterval(flappyTimer); flappyTimer = setInterval(tickFlappy, 24); } flappyBird.velocity = -7; }
-flappyStart.addEventListener("click", flap); flappyRestart.addEventListener("click", resetFlappy); flappyCanvas.addEventListener("click", flap); document.addEventListener("keydown", (event) => { if (event.code === "Space") { event.preventDefault(); flap(); } }); resetFlappy();
+flappyStart.addEventListener("click", flap); flappyRestart.addEventListener("click", resetFlappy); flappyCanvas.addEventListener("click", flap); document.addEventListener("keydown", (event) => { if (event.target.closest("input, select, button, summary") || document.querySelector("#flappyPanel").hidden) return; if (event.code === "Space") { event.preventDefault(); flap(); } }); resetFlappy();
 
 document.querySelectorAll(".snake-stage, .flappy-stage").forEach((stage) => {
   const syncBackgroundLayer = () => { const image = stage.style.backgroundImage; stage.style.setProperty("--arcade-bg-image", image || "none"); stage.style.backgroundImage = "none"; };
@@ -116,3 +116,96 @@ document.querySelectorAll("[data-arcade-toggle]").forEach((button) => {
   apply(localStorage.getItem(key) === "true");
   button.addEventListener("click", () => { const hidden = !panel.hidden; localStorage.setItem(key, String(hidden)); apply(hidden); });
 });
+
+for (const row of document.querySelectorAll(".arcade-background-control")) {
+  const options = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Background";
+  row.before(options);
+  options.append(summary, row);
+}
+const doomWadInput = document.querySelector("#doomWadInput");
+const doomStatus = document.querySelector("#doomStatus");
+const doomStage = document.querySelector("#doomStage");
+const chooseWad = document.querySelector("#chooseWad");
+const restartDoom = document.querySelector("#doomReloadButton");
+const stopDoom = document.querySelector("#doomStop");
+let selectedWad, doomTimeout;
+
+function identifyWad(buffer) {
+  const view = new DataView(buffer);
+  const name = (offset, length) => String.fromCharCode(...new Uint8Array(buffer, offset, length)).split("\0")[0].toUpperCase();
+  if (buffer.byteLength < 12 || name(0, 4) !== "IWAD")
+    throw Error("Choose a base IWAD. Mod files (PWAD) cannot run alone.");
+  const count = view.getUint32(4, true);
+  const directory = view.getUint32(8, true);
+  if (directory < 12 || count > 65535 || directory + count * 16 > buffer.byteLength)
+    throw Error("Incomplete WAD directory.");
+  const lumps = new Set();
+  for (let i = 0; i < count; i++) {
+    const offset = directory + i * 16;
+    if (view.getUint32(offset, true) + view.getUint32(offset + 4, true) > buffer.byteLength)
+      throw Error("Damaged WAD entry.");
+    lumps.add(name(offset + 8, 8));
+  }
+  if (!["PLAYPAL", "TITLEPIC", "PNAMES", "TEXTURE1"].every(key => lumps.has(key)))
+    throw Error("Missing DOOM graphics data.");
+  if (lumps.has("MAP01")) return "doom2.wad";
+  if (!lumps.has("E1M1")) throw Error("No compatible starting map.");
+  return lumps.has("E4M1") ? "doomu.wad" : lumps.has("E2M1") ? "doom.wad" : "doom1.wad";
+}
+
+function stopSession(message) {
+  clearTimeout(doomTimeout);
+  doomStage.replaceChildren();
+  stopDoom.disabled = true;
+  doomStatus.textContent = message;
+}
+
+function startSession() {
+  stopSession("Loading " + selectedWad.name);
+  const frame = document.createElement("iframe");
+  frame.className = "doom-frame";
+  frame.title = "DOOM";
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.src = "arcade-doom-web/doom.html";
+  doomStage.append(frame);
+  stopDoom.disabled = false;
+  restartDoom.disabled = false;
+  doomTimeout = setTimeout(() => stopSession("Startup timed out. Restart or choose another WAD."), 20000);
+}
+
+window.addEventListener("message", event => {
+  const frame = doomStage.firstElementChild;
+  if (!frame || event.source !== frame.contentWindow) return;
+  if (event.data === "ready") frame.contentWindow.postMessage(selectedWad, "*");
+  if (event.data === "playing") {
+    clearTimeout(doomTimeout);
+    doomStatus.textContent = selectedWad.name;
+    if (!document.querySelector("#doomPanel").hidden) {
+      frame.scrollIntoView({ block: "nearest" });
+      frame.focus();
+    }
+  }
+  if (event.data === "failed") stopSession("Engine failed to load this WAD. Try another base file.");
+  if (event.data === "quit") stopSession("Game closed.");
+});
+chooseWad.onclick = () => doomWadInput.click();
+restartDoom.onclick = startSession;
+stopDoom.onclick = () => stopSession("Stopped: " + selectedWad.name);
+doomWadInput.onchange = async () => {
+  const file = doomWadInput.files[0];
+  if (!file) return;
+  doomWadInput.value = "";
+  chooseWad.disabled = true;
+  try {
+    if (file.size > 64 * 1024 * 1024) throw Error("WAD exceeds the 64 MB limit.");
+    const bytes = await file.arrayBuffer();
+    selectedWad = { bytes, path: identifyWad(bytes), name: file.name };
+    startSession();
+  } catch (error) {
+    doomStatus.textContent = error.message;
+  } finally {
+    chooseWad.disabled = false;
+  }
+};

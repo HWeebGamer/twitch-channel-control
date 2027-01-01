@@ -18,6 +18,8 @@ const pendingAuth = new Map();
 const ircConnections = new Map();
 const ircMessageTimes = new Map();
 const authPort = 47831;
+const maxAccountSlots = 12;
+const validSlot = id => Number.isInteger(id) && id >= 1 && id <= maxAccountSlots;
 const authRedirectUri = `http://localhost:${authPort}/oauth/callback`;
 const releaseRepository = "HWeebGamer/twitch-channel-control";
 const hardwareAccelerationConfig = path.join(app.getPath("userData"), "hardware-acceleration.json");
@@ -119,6 +121,7 @@ function getChromeProfileRoot(accountId) {
 }
 
 function openChromeUrl(accountId, url, extraArgs = []) {
+  if (!validSlot(accountId)) return { ok: false, error: "Invalid account slot." };
   const chrome = findChrome();
   if (!chrome) return { ok: false, error: "Google Chrome was not found in its standard Windows install locations." };
   const profileRoot = getChromeProfileRoot(accountId);
@@ -273,6 +276,7 @@ function disconnectIrc(accountId, reason = "Part requested") {
 }
 
 async function connectIrc(accountId, channel) {
+  if (!validSlot(accountId)) return { ok: false, error: "Invalid account slot." };
   const tokenRecord = readAuthToken(accountId);
   if (!tokenRecord) return { ok: false, error: "Authorize this account before joining IRC chat." };
   disconnectIrc(accountId, "Replacing previous channel connection");
@@ -391,7 +395,7 @@ function ensureAuthServer() {
             const values = JSON.parse(body || "{}");
             const slotId = Number(values.slotId);
             const points = values.points === null ? null : Number(values.points);
-            if (!Number.isInteger(slotId) || slotId < 1 || slotId > 6 || (points !== null && (!Number.isSafeInteger(points) || points < 0))) {
+            if (!validSlot(slotId) || (points !== null && (!Number.isSafeInteger(points) || points < 0))) {
               return sendJson(response, 400, { ok: false, error: "Invalid monitor update." });
             }
             mainWindow?.webContents.send("points-update", {
@@ -579,7 +583,7 @@ ipcMain.handle("save-account-cache", (_event, accounts) => {
 
 ipcMain.handle("recover-authorized-accounts", async () => {
   const recovered = [];
-  for (let accountId = 1; accountId <= 6; accountId += 1) {
+  for (let accountId = 1; accountId <= maxAccountSlots; accountId += 1) {
     try {
       const tokenRecord = readAuthToken(accountId);
       if (!tokenRecord) continue;
@@ -665,6 +669,7 @@ ipcMain.handle("install-update", () => {
 });
 
 ipcMain.handle("start-twitch-auth", async (_event, { accountId, clientId, redirectUri }) => {
+  if (!validSlot(accountId)) return { ok: false, error: "Invalid account slot." };
   if (!clientId || redirectUri !== authRedirectUri) {
     return { ok: false, error: `Use the registered redirect URL: ${authRedirectUri}` };
   }
