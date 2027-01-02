@@ -81,6 +81,9 @@ h2 { margin: 0; font-size: 16px; }
 .profile-stat-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .profile-stat-actions .points-time { margin-right: auto; color: var(--muted); font-size: 10px; }
 .settings-panel { max-width: 760px; }
+.update-actions { flex: none; }
+.update-actions [hidden] { display: none; }
+.update-setting small { overflow-wrap: anywhere; }
 #accountSlots { width: 84px; flex: none; color: var(--text); background: var(--panel-raised); border: 1px solid var(--line-bright); padding: 8px 12px; }
 .arcade-panel { max-width: 900px; }
 .arcade-window .shell { width: min(1180px, 96%); padding-top: 18px; }

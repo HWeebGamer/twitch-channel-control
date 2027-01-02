@@ -933,63 +933,61 @@ hardwareAccelerationToggle.addEventListener("change", async () => {
   addDiagnostic("info", `Hardware acceleration ${enabled ? "enabled" : "disabled"}. Restart the app to apply it.`);
 });
 
-async function checkForUpdates(showCurrent = true) {
-  if (!window.desktopBridge?.checkForUpdates) return;
-  checkForUpdatesButton.disabled = true;
-  updateStatus.textContent = "Checking GitHub for a newer release...";
-  const result = await window.desktopBridge.checkForUpdates();
-  checkForUpdatesButton.disabled = false;
-  if (!result.ok) {
-    updateStatus.textContent = `Update check failed: ${result.error}`;
-    addDiagnostic("warning", `Update check failed: ${result.error}`);
-    return;
-  }
-  if (result.available) {
-    updateStatus.textContent = `Version ${result.version} is available.`;
-    addDiagnostic("success", `Version ${result.version} is available on GitHub.`);
-    if (window.confirm(`Twitch Channel Control ${result.version} is available. Open the GitHub release page?`)) {
-      window.desktopBridge.openExternal(result.url);
+let updatePhase = "idle";
+function renderUpdateStatus({ status, version, percent, error }) {
+  updatePhase = status;
+  checkForUpdatesButton.hidden = !["idle", "current", "error", "checking"].includes(status);
+  checkForUpdatesButton.disabled = status === "checking";
+  downloadUpdateButton.hidden = status !== "available";
+  installUpdateButton.hidden = status !== "downloaded";
+  const messages = {
+    checking: "Checking for updates...",
+    current: "Up to date.",
+    available: `Version ${version} is available.`,
+    downloading: `Downloading... ${percent || 0}%`,
+    downloaded: `Version ${version} is ready. Restarting will close all sessions.`,
+    installing: "Restarting to install...",
+    error: String(error || "Update failed. Please try again.").split("\n")[0].slice(0, 200)
+  };
+  updateStatus.textContent = messages[status];
+  if (status === "error") addDiagnostic("warning", messages.error);
+}
+
+async function checkForUpdates() {
+  if (!window.desktopBridge?.checkForUpdates || !["idle", "current", "error"].includes(updatePhase)) return;
+  renderUpdateStatus({ status: "checking" });
+  try {
+    const result = await window.desktopBridge.checkForUpdates();
+    if (!result.ok) throw Error(result.error);
+    if (updatePhase !== "checking") return;
+    renderUpdateStatus({ status: result.available ? "available" : "current", version: result.version });
+    if (result.available && window.confirm(`Version ${result.version} is available. Download it now? You can restart when ready.`)) {
+      selectSection("settingsSection");
+      downloadUpdateButton.click();
     }
-  } else if (showCurrent) {
-    updateStatus.textContent = `You are using the latest version (${result.currentVersion}).`;
-    addDiagnostic("success", `Update check complete: version ${result.currentVersion} is current.`);
-  }
+  } catch (e) { renderUpdateStatus({ status: "error", error: e.message }); }
 }
 
-function renderUpdateStatus(update) {
-  if (!update) return;
-  if (update.status === "available") {
-    updateStatus.textContent = `Version ${update.version} is available. Choose Download update.`;
-    downloadUpdateButton.hidden = false;
-    installUpdateButton.hidden = true;
-  } else if (update.status === "downloading") {
-    updateStatus.textContent = `Downloading update... ${update.percent || 0}%`;
-    downloadUpdateButton.hidden = true;
-  } else if (update.status === "downloaded") {
-    updateStatus.textContent = `Version ${update.version} is ready to install.`;
-    downloadUpdateButton.hidden = true;
-    installUpdateButton.hidden = false;
-  } else if (update.status === "current") {
-    updateStatus.textContent = `You are using the latest version (${update.version}).`;
-  } else if (update.status === "error") {
-    updateStatus.textContent = `Update error: ${update.error}`;
-    addDiagnostic("warning", `Update error: ${update.error}`);
-  }
-}
-
-window.desktopBridge?.onUpdateStatus(renderUpdateStatus);
-downloadUpdateButton?.addEventListener("click", async () => {
-  downloadUpdateButton.disabled = true;
-  const result = await window.desktopBridge.downloadUpdate();
-  if (!result.ok) {
-    downloadUpdateButton.disabled = false;
-    updateStatus.textContent = result.error;
-    addDiagnostic("warning", result.error);
-  }
+window.desktopBridge?.onUpdateStatus(update => {
+  if (["downloading", "downloaded", "error"].includes(update.status)) renderUpdateStatus(update);
 });
-installUpdateButton?.addEventListener("click", () => window.desktopBridge.installUpdate());
-
-checkForUpdatesButton?.addEventListener("click", () => checkForUpdates(true));
+async function performUpdate(status, action) {
+  renderUpdateStatus({ status });
+  try {
+    const result = await action();
+    if (!result.ok) throw Error(result.error);
+  } catch (e) {
+    renderUpdateStatus({ status: "error", error: e.message });
+    if (status === "installing") {
+      updatePhase = "downloaded";
+      checkForUpdatesButton.hidden = true;
+      installUpdateButton.hidden = false;
+    }
+  }
+}
+downloadUpdateButton.addEventListener("click", () => performUpdate("downloading", window.desktopBridge.downloadUpdate));
+installUpdateButton.addEventListener("click", () => performUpdate("installing", window.desktopBridge.installUpdate));
+checkForUpdatesButton.addEventListener("click", checkForUpdates);
 
 openArcadeWindowButton?.addEventListener("click", () => window.desktopBridge.openArcadeWindow());
 
@@ -1012,8 +1010,10 @@ diagnosticList.innerHTML = `<div class="empty-state">Actions, connection changes
 window.setInterval(clearDiagnostics, 60 * 60 * 1000);
 renderIrcDashboard();
 if (window.desktopBridge?.setTrayMode) window.desktopBridge.setTrayMode(appSettings.trayMode);
-setTimeout(() => checkForUpdates(false), 2500);
-window.desktopBridge?.getAppVersion?.().then((version) => { if (!updateStatus.textContent.includes("available") && !updateStatus.textContent.includes("latest")) updateStatus.textContent = `Installed version: ${version}. Checking for updates...`; });
+setTimeout(() => { if (updatePhase === "idle") checkForUpdates(); }, 2500);
+window.desktopBridge?.getAppVersion?.().then(version => {
+  document.querySelector("#updateVersion").textContent = "Current version: " + version;
+});
 if (accounts.some((account) => account.status === "connected")) {
   const restored = accounts.filter((account) => account.status === "connected").length;
   setLastAction(`${restored} cached account${restored === 1 ? "" : "s"} restored`);

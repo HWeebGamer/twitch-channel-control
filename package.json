@@ -1,6 +1,6 @@
 {
   "name": "twitch-channel-control",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Twitch account control panel for up to twelve profiles",
   "main": "main.js",
   "private": true,
@@ -17,6 +17,7 @@
       "styles.css",
       "app.js",
       "main.js",
+      "portable-update.js",
       "preload.js",
       "arcade.html",
       "arcade.js",

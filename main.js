@@ -6,6 +6,9 @@ const crypto = require("node:crypto");
 const path = require("node:path");
 const https = require("node:https");
 const { autoUpdater } = require("electron-updater");
+const { selectPortable, downloadPortable, scheduleInstall } = require("./portable-update");
+const portableTarget = app.isPackaged && process.env.PORTABLE_EXECUTABLE_FILE;
+let portableAsset, stagedFile, updateBusy = false, updateReady = false;
 
 let mainWindow;
 let tray;
@@ -40,7 +43,7 @@ function fetchLatestRelease() {
         }
         try {
           const release = JSON.parse(body);
-          resolve({ version: String(release.tag_name || "").replace(/^v/i, ""), name: release.name || release.tag_name, url: release.html_url, publishedAt: release.published_at });
+          resolve(release);
         } catch {
           reject(new Error("GitHub returned an invalid release response."));
         }
@@ -52,18 +55,21 @@ function fetchLatestRelease() {
 }
 
 function sendUpdateStatus(status, details = {}) {
-  mainWindow?.webContents.send("update-status", { status, ...details });
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update-status", { status, ...details });
 }
 
 function configureAutoUpdater() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || portableTarget) return;
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on("checking-for-update", () => sendUpdateStatus("checking"));
   autoUpdater.on("update-available", (info) => sendUpdateStatus("available", { version: info.version }));
   autoUpdater.on("update-not-available", (info) => sendUpdateStatus("current", { version: info.version }));
   autoUpdater.on("download-progress", (progress) => sendUpdateStatus("downloading", { percent: Math.round(progress.percent), transferred: progress.transferred, total: progress.total }));
-  autoUpdater.on("update-downloaded", (info) => sendUpdateStatus("downloaded", { version: info.version }));
+  autoUpdater.on("update-downloaded", (info) => {
+    updateReady = true;
+    sendUpdateStatus("downloaded", { version: info.version });
+  });
   autoUpdater.on("error", (error) => sendUpdateStatus("error", { error: error.message }));
   updaterReady = true;
 }
@@ -633,39 +639,56 @@ ipcMain.handle("launch-arcade-game", (_event, folder) => {
 });
 
 ipcMain.handle("check-for-updates", async () => {
-  if (updaterReady) {
-    try {
+  if (updateBusy || updateReady) return { ok: false, error: "Update already in progress." };
+  updateBusy = true;
+  try {
+    if (updaterReady) {
       const result = await autoUpdater.checkForUpdates();
       return { ok: true, currentVersion: app.getVersion(), version: result?.updateInfo?.version || app.getVersion(), available: Boolean(result?.isUpdateAvailable) };
-    } catch (error) {
-      return { ok: false, error: error.message };
     }
-  }
-  try {
-    const release = await fetchLatestRelease();
     const currentVersion = app.getVersion();
-    return { ok: true, currentVersion, ...release, available: release.version !== currentVersion };
+    if (!portableTarget) return { ok: false, error: "Updates require a packaged app." };
+    portableAsset = selectPortable(await fetchLatestRelease(), currentVersion);
+    return { ok: true, currentVersion, version: portableAsset?.version || currentVersion, available: Boolean(portableAsset) };
   } catch (error) {
     return { ok: false, error: error.message };
-  }
+  } finally { updateBusy = false; }
 });
 ipcMain.handle("get-app-version", () => app.getVersion());
 
 ipcMain.handle("download-update", async () => {
-  if (!updaterReady) return { ok: false, error: "In-app updates are available only in the installed version." };
+  if (updateBusy || updateReady) return { ok: false, error: "Update already in progress." };
+  updateBusy = true;
   try {
-    await autoUpdater.downloadUpdate();
+    if (portableTarget && portableAsset) {
+      stagedFile = await downloadPortable(releaseRepository, portableTarget, portableAsset,
+        percent => sendUpdateStatus("downloading", { percent }));
+      updateReady = true;
+      sendUpdateStatus("downloaded", { version: portableAsset.version });
+    } else if (updaterReady) await autoUpdater.downloadUpdate();
+    else throw Error("Check for updates first.");
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error.message };
-  }
+  } finally { updateBusy = false; }
 });
 
-ipcMain.handle("install-update", () => {
-  if (!updaterReady) return { ok: false, error: "In-app updates are available only in the installed version." };
-  isQuitting = true;
-  autoUpdater.quitAndInstall(false, true);
-  return { ok: true };
+ipcMain.handle("install-update", async () => {
+  if (!updateReady || updateBusy) return { ok: false, error: "Update is not ready." };
+  updateBusy = true;
+  try {
+    if (portableTarget) {
+      await scheduleInstall(portableTarget, stagedFile, portableAsset.hash);
+      stagedFile = null;
+    }
+    isQuitting = true;
+    if (portableTarget) app.quit();
+    else autoUpdater.quitAndInstall(true, true);
+    return { ok: true };
+  } catch (error) {
+    isQuitting = updateBusy = false;
+    return { ok: false, error: error.message };
+  }
 });
 
 ipcMain.handle("start-twitch-auth", async (_event, { accountId, clientId, redirectUri }) => {
@@ -722,6 +745,9 @@ app.on("window-all-closed", () => {
 });
 
 app.on("will-quit", () => {
+  if (stagedFile) {
+    try { fs.unlinkSync(stagedFile); } catch {}
+  }
   isQuitting = true;
   destroyTray();
   authServer?.close();
